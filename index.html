@@ -54,7 +54,7 @@ summary{cursor:pointer;margin-top:12px;font-weight:700}
 <p><b>Online:</b> open the Online tab to set your name, join a public game, or share a private code. In a private game you wait in the lobby until someone joins. In a public game, computer monkeys fill in if you're alone. Up to 6 real players. Everyone gets 30 seconds to vote for the map before each game.</p>
 <p><b>Timers:</b> the tapper has 30 seconds to pick. A gorilla who hangs around the empty chair for 15 seconds loses!</p>
 <p><b>Power-ups:</b> grab the glowing orbs for super speed, super jump, a shield or a freeze.</p>
-<p><b>VR moving:</b> swing one hand, then the other, and push the ground behind you. <b>A</b> jump · <b>Right stick</b> turn · <b>B</b> fix height · <b>Y</b> music · <b>X</b> lobby</p>
+<p><b>VR moving:</b> put your hands on the ground and push off it. Push down hard with both hands to jump, and push off walls and trees to climb. <b>A</b> jump · <b>Right stick</b> turn · <b>B</b> fix height · <b>Y</b> music · <b>X</b> lobby</p>
 <p id="keys"><b>On screen:</b> mouse looks · <b>WASD</b> moves · left / right click, one after the other, runs faster · click near a head to tap · <b>Space</b> picks the gorilla, or jumps · <b>M</b> music · <b>L</b> lobby</p></details>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -379,9 +379,9 @@ function collide(f,oy){
   f.ground=false;
   if(f.y<=0){f.y=0;f.vy=0;f.ground=true}
   if(f.vy<=0)for(const p of pads)if(oy>=p.h-.02&&f.y<=p.h&&inPad(p,f.x,f.z,.2)){f.y=p.h;
-    if(p.bounce&&f.vy<-1.5){f.vy=p.bounce*(vr&&f===player?.9:1);if(f===player)beep(520,.2,'sine')}else{f.vy=0;f.ground=true}}
-  if(f===player)for(const w of flats)if(f.y<w.h-.05){const q=nearFlat(w,f.x,f.z),m=w.t+(vr?.3:RAD);if(q.d<m){f.x=q.px+q.nx*m;f.z=q.pz+q.nz*m}}
-  for(const s of solids){if(s.bot&&f===player)continue;const dx=f.x-s.x,dz=f.z-s.z,d=Math.hypot(dx,dz),min=s.r+(vr&&f===player?.3:RAD);
+    if(p.bounce&&f.vy<-1.5){f.vy=p.bounce*(vr&&f===player?.77:1);if(f===player)beep(520,.2,'sine')}else{f.vy=0;f.ground=true}}
+  if(f===player)for(const w of flats)if(f.y<w.h-.05){const q=nearFlat(w,f.x,f.z),m=w.t+(vr?.17:RAD);if(q.d<m){f.x=q.px+q.nx*m;f.z=q.pz+q.nz*m}}
+  for(const s of solids){if(s.bot&&f===player)continue;const dx=f.x-s.x,dz=f.z-s.z,d=Math.hypot(dx,dz),min=s.r+(vr&&f===player?.17:RAD);
     if(f.y<s.h-.05&&d<min&&d>.001){f.x=s.x+dx/d*min;f.z=s.z+dz/d*min}}
   if(f.out&&box){   // inside the glass box: walls, floor and ceiling
     const dx=f.x-box.x,dz=f.z-box.z,a=Math.max(-box.hw+.4,Math.min(box.hw-.4,dx*box.c+dz*box.s)),b=Math.max(-box.hd+.4,Math.min(box.hd-.4,-dx*box.s+dz*box.c));f.x=box.x+box.c*a-box.s*b;f.z=box.z+box.s*a+box.c*b;
@@ -392,22 +392,10 @@ function collide(f,oy){
 
 
 // ---------- VR: move by pushing with your hands ----------
-const EYE=.7;let ARM=1.4,calT=0,bWas=false,yWas=false,xWas=false;const pads2=[null,null];
-const xrHands=[0,1].map(()=>({touch:null,now:new THREE.Vector3(),avg:new THREE.Vector3(),since:0,start:0,rest:0,pat:0,floorT:-9,hold:null,was:false,wait:0,still:0,contact:0,dir:new THREE.Vector3(),rel:null,speed:0,q:new THREE.Quaternion(),vel:new THREE.Vector3(),last:null,anchor:null,n:new THREE.Vector3(),pos:new THREE.Vector3(),ok:false,grip:false}));
+let bWas=false,yWas=false,xWas=false;const pads2=[null,null];
+const xrHands=[0,1].map(()=>({touch:null,now:new THREE.Vector3(),avg:new THREE.Vector3(),since:0,start:0,rest:0,pat:0,floorT:-9,hold:null,was:false,lastPos:new THREE.Vector3(),first:null,hit:false,wait:0,still:0,contact:0,dir:new THREE.Vector3(),rel:null,speed:0,q:new THREE.Quaternion(),vel:new THREE.Vector3(),last:null,anchor:null,n:new THREE.Vector3(),pos:new THREE.Vector3(),ok:false,grip:false}));
 let lift=null,lastHead=null,wasPlanted=false,turnReady=true,aWas=false;
 const UP=new THREE.Vector3(0,1,0);
-
-// where a hand at point p is blocked by something solid
-function surface(p,lastY,grip,skin=0){
-  const hit=(x,y,z,nx,ny,nz,depth)=>({point:new THREE.Vector3(x,y,z),n:new THREE.Vector3(nx,ny,nz),depth});
-  if(p.y<.07+skin)return hit(p.x,.07,p.z,0,1,0,.07-p.y);
-  for(const q of pads){if(q.bounce&&grip)continue;const top=q.h+.07;if(p.y<top+skin&&(p.y>q.h-(grip?.4:.12)||(lastY>=top-.02&&p.y>q.h-.6))&&inPad(q,p.x,p.z,.05))return hit(p.x,top,p.z,0,1,0,top-p.y)}
-  for(const w of flats)if(p.y<w.h){const q=nearFlat(w,p.x,p.z),r=w.t+.08;if(q.d<r+skin)return hit(q.px+q.nx*r,p.y,q.pz+q.nz*r,q.nx,0,q.nz,r-q.d)}
-  for(const s of solids){if(s.bot||(s.soft&&grip))continue;const dx=p.x-s.x,dz=p.z-s.z,d=Math.hypot(dx,dz),r=s.r+.09;
-    if(p.y<s.h&&d<r+skin&&d>.001)return hit(s.x+dx/d*r,p.y,s.z+dz/d*r,dx/d,0,dz/d,r-d)}
-  const e=Math.hypot(p.x,p.z),E=R-.55;if(e>E-skin&&p.y<2.2)return hit(p.x/e*E,p.y,p.z/e*E,-p.x/e,0,-p.z/e,e-E);   // the rocky edge works as a wall too
-  return null;
-}
 
 function buzz(i,power,ms){try{pads2[i]?.hapticActuators?.[0]?.pulse?.(power,ms)}catch(e){}}
 
@@ -436,118 +424,140 @@ function poseBody(dt,eye,faceYaw){
 }
 
 
-let cling=0;const glide=new THREE.Vector3();const puffs=[];let puffN=0;const dustMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false});
+const puffs=[];let puffN=0;const dustMat=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.55,depthWrite:false});
 for(let i=0;i<30;i++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(.07,1),dustMat);m.visible=false;scene.add(m);puffs.push({m,v:new THREE.Vector3(),t:0})}
 function dust(p,k){dustMat.color.set(T.snow?0xffffff:T.path);for(let i=0;i<5;i++){const f=puffs[puffN++%30];f.m.position.copy(p);f.m.visible=true;f.t=.45;f.k=.6+k;f.v.set(Math.random()-.5,.25+Math.random()*.4,Math.random()-.5).multiplyScalar(1.2+k*1.6)}}
 function dusts(dt){for(const f of puffs)if(f.t>0){f.t-=dt;f.v.multiplyScalar(1-3*dt);f.m.position.addScaledVector(f.v,dt);f.m.scale.setScalar(Math.max(.01,f.k*Math.sin(Math.max(0,f.t)/.45*3.14)));f.m.visible=f.t>0}}
 const vel=new THREE.Vector3();
-function cap(v,flat,up){const f=Math.hypot(v.x,v.z);if(f>flat){v.x*=flat/f;v.z*=flat/f}if(up<90&&v.y>up)v.y=up}
-// hand motion m pushes the body the other way. Keeps whichever is faster: the push or the speed you had.
-function pushAlong(o,m,gain,bonus){
-  const px=-m.x*gain,pz=-m.z*gain,p=Math.hypot(px,pz);if(p<.05)return;
-  const b=p>1.6?bonus:0,x=px*(1+b/p),z=pz*(1+b/p),c=Math.hypot(o.x,o.z);
-  if(c<.05){o.x=x;o.z=z;return}
-  const along=(x*o.x+z*o.z)/c,keep=Math.max(0,1-Math.abs(along)/c);
-  o.x=x+o.x*keep;o.z=z+o.z*keep}
+/* The VR movement below is GorillaLocomotion by Another Axiom, moved from Unity C# (Player.cs) to JavaScript
+   for this game, with the same settings. https://github.com/Another-Axiom/GorillaLocomotion
+
+MIT License
+
+Copyright (c) 2021 Another-Axiom
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const LOCO={history:8,maxArm:1.5,unstick:1,limit:.4,maxJump:6.5,jumpMul:1.1,hand:.05,slide:.03,prec:.995,head:.15,body:.49,gravity:9.81,friction:.6};
+const loco={hist:[],at:0,avg:V3(),last:V3(),free:0,yaw:0,seated:false,on:false,end:V3()};
+// Unity asks its physics engine what a moving ball hits. This does the same job with the shapes in our maps.
+let near=[];const sd={d:0,x:0,y:0,z:0};
+function gather(x,z){near=[{k:'floor'}];
+  for(const q of pads)if(Math.hypot(q.x-x,q.z-z)<(q.r||q.hw+q.hd)+3)near.push({k:q.hw===undefined?'round':'box',x:q.x,z:q.z,r:q.r,q,lo:Math.max(-9,q.h-.24),hi:q.h});
+  for(const o of solids)if(!o.bot&&Math.hypot(o.x-x,o.z-z)<o.r+3)near.push({k:'round',x:o.x,z:o.z,r:o.r,lo:-9,hi:o.h});
+  for(const w of flats)if(nearFlat(w,x,z).d<w.t+3)near.push({k:'wall',w,lo:-9,hi:w.h});
+  if(Math.hypot(x,z)>R-4)near.push({k:'edge',lo:-9,hi:2.4})}
+function dist(o,p){   // how far point p is from a shape, and which way is out
+  if(o.k==='floor'){sd.d=p.y;sd.x=sd.z=0;sd.y=1;return p.y}
+  let a,nx,nz;
+  if(o.k==='round'){const dx=p.x-o.x,dz=p.z-o.z,l=Math.hypot(dx,dz)||1e-6;a=l-o.r;nx=dx/l;nz=dz/l}
+  else if(o.k==='edge'){const l=Math.hypot(p.x,p.z)||1e-6;a=R-.6-l;nx=-p.x/l;nz=-p.z/l}
+  else if(o.k==='wall'){const q=nearFlat(o.w,p.x,p.z);a=q.d-o.w.t;nx=q.nx;nz=q.nz}
+  else{const q=o.q,dx=p.x-q.x,dz=p.z-q.z,u=dx*q.c+dz*q.s,v=-dx*q.s+dz*q.c,au=Math.abs(u)-q.hw,av=Math.abs(v)-q.hd;let gu,gv;
+    if(au>0&&av>0){a=Math.hypot(au,av);gu=au/a*Math.sign(u);gv=av/a*Math.sign(v)}else if(au>av){a=au;gu=Math.sign(u);gv=0}else{a=av;gu=0;gv=Math.sign(v)}
+    nx=gu*q.c-gv*q.s;nz=gu*q.s+gv*q.c}
+  const mid=(o.lo+o.hi)/2,up=p.y>mid,b=up?p.y-o.hi:o.lo-p.y,sy=up?1:-1;
+  if(a>0&&b>0){const l=Math.hypot(a,b);sd.d=l;sd.x=nx*a/l;sd.z=nz*a/l;sd.y=sy*b/l}else if(a>b){sd.d=a;sd.x=nx;sd.z=nz;sd.y=0}else{sd.d=b;sd.x=sd.z=0;sd.y=sy}
+  return sd.d}
+const cp=V3();
+function ballCast(from,rad,dir,len){   // like Physics.SphereCast (rad 0 = Physics.Raycast)
+  const L=dir.length();if(L<1e-9||len<=0)return null;const ux=dir.x/L,uy=dir.y/L,uz=dir.z/L;let best=null;
+  for(const o of near){let t=0;if(dist(o,from)<=rad)continue;
+    for(let i=0;i<14;i++){cp.set(from.x+ux*t,from.y+uy*t,from.z+uz*t);const g=dist(o,cp)-rad;
+      if(g<1e-6){if(t<=len&&(!best||t<best.t))best={t,n:V3(sd.x,sd.y,sd.z),p:V3(cp.x-sd.x*(rad+g),cp.y-sd.y*(rad+g),cp.z-sd.z*(rad+g))};break}
+      const m=sd.x*ux+sd.y*uy+sd.z*uz;if(m>-1e-7)break;t+=o.k==='edge'?Math.min(g/-m,g+.02):g/-m;if(t>len||(best&&t>best.t))break}}
+  return best}
+const out={end:V3(),hit:null};
+function sphereCast(a,rad,mv,prec){   // CollisionsSphereCast
+  const L=mv.length();let h=ballCast(a,rad*prec,mv,L+rad*(1-prec));
+  if(h){const f=h.p.clone().addScaledVector(h.n,rad),d=f.clone().sub(a),l=d.length();
+    let q=ballCast(a,rad*prec*prec,d,l+rad*(1-prec*prec));
+    if(q){f.copy(a);if(l>1e-9)f.addScaledVector(d,Math.max(0,h.t-rad*(1-prec*prec))/l);h=q}
+    else if(q=ballCast(a,0,d,l+rad*prec*prec*.999)){f.copy(a);h=q}
+    out.end.copy(f);out.hit=h;return true}
+  if(h=ballCast(a,0,mv,L+rad*prec*.999)){out.end.copy(a);out.hit=h;return true}
+  return false}
+function handCast(a,rad,mv,prec,single){   // IterativeCollisionSphereCast
+  if(sphereCast(a,rad*prec,mv,prec)){const first=out.end.clone(),n=out.hit.n,to=a.clone().add(mv),slip=single?.001:LOCO.slide;
+    const m=to.clone().sub(first);m.addScaledVector(n,-m.dot(n)).multiplyScalar(slip);
+    if(sphereCast(first,rad,m,prec*prec))return true;
+    const s=first.clone().add(m);if(sphereCast(s,rad,to.sub(s),prec*prec*prec))return true;
+    out.end.copy(first);return true}
+  const L=mv.length();if(L>1e-9&&sphereCast(a,rad*prec*.66,mv.clone().multiplyScalar((L+rad*prec*.34)/L),prec*.66)){out.end.copy(a);return true}
+  return false}
+function unbury(p,rad){for(let k=0;k<3;k++)for(const o of near)if(dist(o,p)<rad*.4){const g=rad-sd.d;p.x+=sd.x*g;p.y+=sd.y*g;p.z+=sd.z*g}}
+const headAt=V3(),turnV=v=>v.applyAxisAngle(UP,yaw);
 function vrMove(dt,headPos,input){
-  // Set your height from your real head height, so your hands always reach the ground,
-  // whether you are tall, short, standing or sitting. Keeps adjusting for a moment after you enter.
-  if(lift===null){calT=1.5;lastHead={...headPos}}
-  if(calT>0||lift===null){calT-=dt;lift=EYE*big(player)-headPos.y;ARM=big(player)*Math.max(1.25,Math.min(1.8,1.75/Math.max(.9,headPos.y)))}
-  // never let your eyes end up too high or too low
-  lift=Math.max(.32*big(player)-headPos.y,Math.min(.95*big(player)-headPos.y,lift));
-  const turn=v=>v.applyAxisAngle(UP,yaw);
-  const walk=turn(new THREE.Vector3(headPos.x-lastHead.x,0,headPos.z-lastHead.z));
-  lastHead={x:headPos.x,y:headPos.y,z:headPos.z};
-  if(walk.length()<.5){player.x+=walk.x;player.z+=walk.z}
-  const frozen=stuck();
-  // ---- Hands push the body, like real physics ----
-  // A hand on a surface can only PUSH you. It never pulls you back or glues you down,
-  // so speed you already have is kept, and every new push can add to it.
-  const D=Math.max(dt,.006),v=vel.set(player.vx,player.vy,player.vz),k0=big(player);
-  const touch=[],gripPush=new THREE.Vector3();let grips=0;
-  xrHands.forEach((h,i)=>{const c=input[i];h.ok=!!c;if(!c){h.anchor=null;h.touch=null;h.rel=null;return}
-    h.grip=c.grip;const lastY=h.pos.y;
-    const raw=new THREE.Vector3(c.x-headPos.x,c.y-headPos.y,c.z-headPos.z).multiplyScalar(ARM),rel=turn(raw.clone());
-    // how the hand moves compared to the body: exact for this frame, and averaged for launching
-    if(h.rel){h.now.copy(raw).sub(h.rel).divideScalar(D);turn(h.now);h.avg.lerp(h.now,1-Math.exp(-D*38))}else{h.now.set(0,0,0);h.avg.set(0,0,0)}
-    h.speed=h.avg.length();h.rel=raw;
-    h.pos.set(player.x+rel.x,player.y+lift+headPos.y+rel.y,player.z+rel.z);
-    if(c.q)h.q.setFromAxisAngle(UP,yaw).multiply(c.q);else h.q.setFromAxisAngle(UP,yaw);
-    if(frozen||h.hold){h.anchor=null;h.touch=null;return}
-    const hang=c.hang===undefined?c.grip:c.hang;
-    if(h.anchor&&(!hang||h.pos.distanceTo(h.anchor)>1.3*k0))h.anchor=null;
-    // a hand that just hit the floor and is swinging back still pushes, even if you have popped up a little
-    const bs=Math.hypot(v.x,v.z),hs=Math.hypot(h.now.x,h.now.z),dot=v.x*h.now.x+v.z*h.now.z;
-    const pushing=hs>1.2&&(bs<1||dot<-.35*bs*hs);          // swinging back, against the way you travel
-    const returning=bs>.8&&dot>.15*bs*Math.max(hs,.8);      // swinging forward for the next push
-    const lifting=Math.max(h.now.y,h.avg.y)>.18;            // coming up off the ground
-    const sweep=clock-h.floorT<.2&&pushing&&h.now.y<1.2;
-    let s=h.anchor?null:surface(h.pos,lastY,hang,sweep?.38:h.touch?.035:0);
-    if(s&&s.depth<-.036&&(s.n.y<.5||!sweep))s=null;
-    if(s&&s.n.y>.5&&!hang&&(returning||(lifting&&!pushing)))s=null;   // the moment you let go, the ground lets go too
-    if(s&&s.n.y>.5&&s.depth>=-.036)h.floorT=clock;
-    if(s&&hang&&!h.anchor&&(s.n.y<.5||s.point.y>player.y+.35*k0)){h.anchor=s.point.clone();h.n.copy(s.n)}
-    if((s||h.anchor)&&!h.touch){h.since=0;h.start=Math.hypot(v.x,v.z);   // new contact: pat sound and buzz, stronger for harder hits
-      const p=Math.min(1,.25+h.speed*.14);if(clock-h.pat>.1){h.pat=clock;play(s&&s.n.y>.5?'step':'pat',{vol:.25+.65*p,rate:1.1-.2*p});if(h.speed>5)play('whoosh',{vol:.16});buzz(i,p,35);if(h.speed>1.6)dust((s||{point:h.anchor}).point,Math.min(1,h.speed/6))}}
-    h.touch=s||(h.anchor?{point:h.anchor,n:h.n}:null);
-    if(h.anchor){gripPush.add(h.anchor).sub(h.pos);grips++}
-    else if(s){h.since+=dt;h.n.copy(s.n);touch.push([h,s])}
-  });
-  const oy=player.y,step=new THREE.Vector3();
-  if(frozen){v.set(0,Math.min(0,v.y),0);glide.copy(v)}
-  if(grips){                                   // holding grip: hang on exactly, no gravity
-    step.copy(gripPush).divideScalar(grips).clampLength(0,.4);
-    v.lerp(step.clone().divideScalar(D),1-Math.exp(-D*38));for(const h of xrHands)if(h.anchor&&Math.abs(h.n.y)<.5){const out=v.x*h.n.x+v.z*h.n.z;if(out<1.9){v.x-=h.n.x*(out+.25);v.z-=h.n.z*(out+.25)}}
-    cap(v,6.2*k0,4.4);cling=.35;glide.copy(step).divideScalar(D);
-  }else{
-    cling=Math.max(0,cling-dt);v.y-=(cling>0&&v.y<1.5?6:13.5)*dt;
-    let hangs=false;const now=v.clone();        // now: this frame's real movement. v: the speed you keep
-    for(const [h,s] of touch){const n=s.n,floor=n.y>.5;
-      if(floor){
-        pushAlong(now,h.now,1,0);               // your body follows your hand one to one
-        const back=Math.hypot(h.avg.x,h.avg.z);
-        pushAlong(v,h.avg,1.12*fast(player),h.start*.38);    // and running pushes stack up
-        h.rest=h.speed<.55?h.rest+dt:0;   // moving hands never slow you down; a resting hand holds you
-        const grab=1-Math.exp(-(h.rest>.16?20:h.since>.03&&h.speed<1.1?6:0)*dt);
-        if(Math.hypot(v.x,v.z)>back){v.x+=(-h.avg.x-v.x)*grab;v.z+=(-h.avg.z-v.z)*grab}
-        if(h.rest>.14){now.x=v.x;now.z=v.z;if(Math.hypot(v.x,v.z)<.6){now.x=-h.now.x;now.z=-h.now.z}}
-        const up=Math.max(-h.avg.y*.95,back>1.6?Math.min(1.5,back*.27):0);
-        if((-h.avg.y>.3&&h.since>.045)||back>1.6){v.y=Math.max(v.y,Math.min(up*high(player),(back>1.6?2.2:3.7)*high(player)))}   // the first smack doesn't throw you upelse if(v.y<0){v.y=0}
-        now.y=Math.max(now.y,v.y,Math.min(s.depth/D,7));
-      }else{                                    // wall or tree: pull down to climb, push back to wall run
-        hangs=true;cling=.35;
-        for(const [o,m,g] of[[now,h.now,1],[v,h.avg,1.08]]){
-          const into=m.x*n.x+m.z*n.z,tx=-(m.x-n.x*into),tz=-(m.z-n.z*into);
-          pushAlong(o,{x:-tx,z:-tz},g,o===v&&h.since>.03?h.start*.38:0);
-          const lift=-m.y*g,slip=h.since>.7?-1.1:0;            // rest too long and you slowly slide
-          o.y=lift>o.y?lift:Math.max(o.y,slip);
-          const out=o.x*n.x+o.z*n.z,shove=-into;               // gentle press = stay close, hard shove = wall jump
-          const jump=shove>1.7&&h.since>.07;                    // the slap of reaching the wall doesn't count, only a real push
-          const want=jump?Math.max(out,Math.min(5.5,shove*1.15)):Math.min(out,-.25);
-          o.x+=n.x*(want-out);o.z+=n.z*(want-out)}
-        const out=now.x*n.x+now.z*n.z,need=Math.max(out,Math.min(s.depth/D,7));now.x+=n.x*(need-out);now.z+=n.z*(need-out);
-      }}
-    if(touch.length>1){now.x=(now.x+v.x)/2;now.z=(now.z+v.z)/2}
-    cap(v,8.2*fast(player),hangs?4.6:Math.max(3.7*high(player),v.y>9?99:0));
-    // blend between frames so hits and swaps never jolt the camera
-    if(cling>0)glide.copy(touch.length?now:v);else glide.lerp(touch.length?now:v,1-Math.exp(-D*(touch.length?85:45)));   // walls need exact hands
-    step.copy(glide).multiplyScalar(dt);if(step.length()>.4)step.setLength(.4);
-  }
-  player.x+=step.x;player.y+=step.y;player.z+=step.z;
-  player.vx=v.x;player.vy=v.y;player.vz=v.z;
-  const bx=player.x,bz=player.z;collide(player,oy);
-  // hit something with your body: lose only the speed going into it, slide along the rest
-  const cx=player.x-bx,cz=player.z-bz,cl=Math.hypot(cx,cz);if(cl>.0005){const into=(player.vx*cx+player.vz*cz)/cl;if(into<0){player.vx-=cx/cl*into;player.vz-=cz/cl*into}const g=(glide.x*cx+glide.z*cz)/cl;if(g<0){glide.x-=cx/cl*g;glide.z-=cz/cl*g}}
-  if(player.ground&&glide.y<0)glide.y=0;
-  if(player.ground&&!touch.length&&!grips){const k=Math.exp(-9*dt);player.vx*=k;player.vz*=k}
-  else if(touch.length&&touch.every(([h])=>h.rest>.14)){const k=Math.exp(-14*dt);player.vx*=k;player.vz*=k}   // resting hands: gentle brake
-  wasPlanted=touch.length+grips>0;
-  xrHands.forEach(h=>{if(!h.ok)return;if(h.anchor)h.pos.copy(h.anchor);else if(h.touch){h.pos.x+=step.x;h.pos.y+=step.y;h.pos.z+=step.z;const q=surface(h.pos,h.touch.point.y+.05,false);if(q)h.pos.copy(q.point)}h.pos.y=Math.max(.05,h.pos.y)});
-  if(frozen)holdInChair();
-  const off=turn(new THREE.Vector3(headPos.x,0,headPos.z));
-  rig.position.set(player.x-off.x,player.y+lift,player.z-off.z);rig.rotation.y=yaw;
-}
+  const D=Math.max(dt,.004),frozen=stuck(),seated=player.seat>=0,tall=seated?.72:LOCO.body,off=turnV(V3(headPos.x,headPos.y,headPos.z));
+  const setRig=()=>{rig.rotation.y=yaw;rig.position.set(player.x-off.x,player.y+tall-off.y,player.z-off.z)};
+  // moved somewhere by the game (sat down, new round): start fresh there, at the right height for anybody
+  const fresh=lift===null||!loco.on||loco.seated!==seated||xrHands.every(h=>!h.rel)||Math.hypot(player.x-loco.end.x,player.y-loco.end.y,player.z-loco.end.z)>.6;
+  const v=vel.set(player.vx,player.vy,player.vz);
+  gather(player.x,player.z);
+  if(fresh){setRig();loco.on=true;loco.seated=seated;loco.hist=Array.from({length:LOCO.history},()=>V3());loco.at=0;loco.avg.set(0,0,0);loco.last.copy(rig.position);loco.yaw=yaw}
+  else{const q=V3(player.x-loco.end.x,player.y-loco.end.y,player.z-loco.end.z);rig.position.add(q);loco.last.add(q);xrHands.forEach(h=>h.lastPos.add(q));   // little nudges, like jumping
+    if(yaw!==loco.yaw){const a=yaw-loco.yaw,h=headAt.clone().add(q),spin=p=>p.sub(h).applyAxisAngle(UP,a).add(h);   // Turn()
+      rig.position.copy(h).sub(off);loco.last.copy(rig.position);xrHands.forEach(k=>spin(k.lastPos));[v,loco.avg,...loco.hist].forEach(k=>k.applyAxisAngle(UP,a));loco.yaw=yaw}
+    rig.rotation.y=yaw}
+  const head=()=>rig.position.clone().add(off);
+  // ---- the body: gravity, bumping into things, friction when it rubs on the ground ----
+  const fall=()=>{const h=head();player.x=h.x;player.z=h.z;const oy=Math.max(player.y,h.y-tall);player.y=h.y-tall;
+    if(frozen)v.set(0,seated?0:Math.min(0,v.y),0);
+    v.y-=LOCO.gravity*D;player.x+=v.x*D;player.y+=v.y*D;player.z+=v.z*D;
+    const bx=player.x,bz=player.z;player.vx=v.x;player.vy=v.y;player.vz=v.z;collide(player,oy);v.set(player.vx,player.vy,player.vz);
+    const cx=player.x-bx,cz=player.z-bz,cl=Math.hypot(cx,cz);if(cl>.0005){const into=(v.x*cx+v.z*cz)/cl;if(into<0){v.x-=cx/cl*into;v.z-=cz/cl*into}}
+    if(player.ground){const f=Math.hypot(v.x,v.z),k=f>0?Math.max(0,f-LOCO.friction*LOCO.gravity*D)/f:0;v.x*=k;v.z*=k}
+    setRig()};
+  const oldY=v.y;if(seated){holdInChair();v.set(0,0,0)}else fall();
+  // ---- GorillaLocomotion Update() ----
+  const now=h=>{const H=head(),p=rig.position.clone().add(h.rel),d=p.clone().sub(H),l=d.length();return l<LOCO.maxArm?p:H.addScaledVector(d,LOCO.maxArm/l)};
+  xrHands.forEach((h,i)=>{const c=input[i];h.ok=!!c;h.first=V3();h.hit=false;if(!c){h.rel=null;h.was=false;h.touch=null;return}
+    h.grip=c.grip;const isNew=fresh||!h.rel;h.rel=turnV(V3(c.x,c.y,c.z));if(c.q)h.q.setFromAxisAngle(UP,yaw).multiply(c.q);else h.q.setFromAxisAngle(UP,yaw);
+    if(isNew){h.lastPos.copy(now(h));h.was=false}unbury(h.lastPos,LOCO.hand)});
+  if(v.y>2.5&&player.ground===false&&oldY<=0)loco.free=clock+.15;   // a mushroom threw you up
+  const loose=clock<loco.free,H2=xrHands.filter(h=>h.ok&&!frozen&&!loose),down=2*9.8*D*D;
+  for(const h of H2){const cur=now(h),mv=cur.clone().sub(h.lastPos);h.speed=mv.length()/D;mv.y-=down;
+    if(handCast(h.lastPos,LOCO.hand,mv,LOCO.prec,true)){h.first.copy(h.was?h.lastPos:out.end).sub(cur);v.set(0,0,0);h.hit=true}}
+  const both=()=>H2.length===2&&H2.every(h=>h.hit||h.was),mv=V3();
+  for(const h of H2)mv.add(h.first);if(both())mv.multiplyScalar(.5);
+  if(!seated){   // keep the head out of walls
+    const H=head(),from=V3(player.x,player.y+tall,player.z);
+    if(mv.lengthSq()>0&&handCast(from,LOCO.head,H.clone().add(mv).sub(from),LOCO.prec,false)){mv.copy(out.end).sub(from);
+      const d=H.clone().sub(from).add(mv);if(ballCast(from,0,d,d.length()+LOCO.head*LOCO.prec*.999))mv.copy(from).sub(H)}
+    rig.position.add(mv);let low=player.out&&box?box.y:0;const g=head();   // your feet can't sink into what you stand on
+    for(const q of pads)if(q.h>low&&player.y>=q.h-.03&&inPad(q,g.x,g.z,.1))low=q.h;rig.position.y+=Math.max(0,low-(g.y-tall))}
+  for(const h of H2){const cur=now(h);if(handCast(h.lastPos,LOCO.hand,cur.clone().sub(h.lastPos),LOCO.prec,!both())){h.lastPos.copy(out.end);h.hit=true}else h.lastPos.copy(cur)}
+  // StoreVelocities()
+  loco.at=(loco.at+1)%LOCO.history;const old=loco.hist[loco.at],cv=rig.position.clone().sub(loco.last).divideScalar(D);
+  loco.avg.addScaledVector(cv.clone().sub(old),1/LOCO.history);old.copy(cv);loco.last.copy(rig.position);
+  const boost=fast(player)>1,top=boost?8.5:LOCO.maxJump,mul=boost?1.3:LOCO.jumpMul,sp=loco.avg.length();
+  if(H2.some(h=>h.hit)&&sp>LOCO.limit){v.copy(loco.avg).multiplyScalar(sp*mul>top?top/sp:mul);if(high(player)>1&&v.y>1.5)v.y*=1.4}
+  for(const h of H2){const cur=now(h);
+    if(h.hit&&cur.distanceTo(h.lastPos)>LOCO.unstick){const H=head(),d=cur.clone().sub(H);if(!ballCast(H,LOCO.hand*LOCO.prec,d,d.length()-LOCO.hand)){h.lastPos.copy(cur);h.hit=false}}
+    if(h.hit&&!h.was&&clock-h.pat>.09){h.pat=clock;const p=Math.min(1,.25+h.speed*.12);play(h.lastPos.y<player.y+.3?'step':'pat',{vol:.25+.65*p,rate:1.1-.2*p});buzz(xrHands.indexOf(h),p*.7,30);if(h.speed>1.6)dust(h.lastPos,Math.min(1,h.speed/6))}
+    h.was=h.hit;h.touch=h.hit?{point:h.lastPos}:null}
+  xrHands.forEach(h=>{if(!h.ok)return;if(frozen||loose){h.lastPos.copy(now(h));h.was=false;h.touch=null}h.pos.copy(h.lastPos)});
+  const h=head();headAt.copy(h);
+  if(!seated){player.x=h.x;player.y=h.y-tall;player.z=h.z}
+  player.vx=v.x;player.vy=v.y;player.vz=v.z;wasPlanted=H2.some(h=>h.was);loco.end.set(player.x,player.y,player.z);
+  lift=rig.position.y-player.y}
 
 
 
@@ -680,7 +690,7 @@ function readState(S,me){if(!S||S.n===net.lastN||!Array.isArray(S.p)||!Array.isA
 function clientStep(dt){PH.t+=dt;clockNum=null;const k=PH.picker,g=PH.goose;perkStep(dt);if(PH.state==='vote')voteStep();else voteUI();
   for(const b of bots)if(b.net){const f=Math.min(1,dt*13);b.x+=(b.net[0]-b.x)*f;b.y+=(b.net[1]-b.y)*f;b.z+=(b.net[2]-b.z)*f;if(b.moving>2){b.stepT=(b.stepT||0)-dt;if(b.stepT<=0){b.stepT=.18;play('step',{vol:.5,at:b})}}}
   player.run=PH.state==='run';if(!k)return;
-  if(PH.state==='pick'){showClock(PICK_TIME-PH.t,'pick');if(k!==player)watchText();else{PH.target=nearest(1.9);message='You\'re the tapper! Tap some heads';sub=PH.target?'Press '+(vr?'A':isTouch?'GORILLA!':'SPACE')+' to pick '+NAMES[PH.target.i]:'Go up behind a chair';if(vr)for(const h of xrHands)if(h.ok)for(const p of all)if(p.seat>=0&&Math.hypot(h.pos.x-p.x,h.pos.z-p.z)<.42&&h.pos.y>p.y+.45&&h.pos.y<p.y+1.65)tapHead(p)}}
+  if(PH.state==='pick'){showClock(PICK_TIME-PH.t,'pick');if(k!==player)watchText();else{PH.target=nearest(1.9);message='You\'re the tapper! Tap some heads';sub=PH.target?'Press '+(vr?'A':isTouch?'GORILLA!':'SPACE')+' to pick '+NAMES[PH.target.i]:'Go up behind a chair';if(vr)for(const h of xrHands)if(h.ok)for(const p of all)if(p.seat>=0&&Math.hypot(h.pos.x-p.x,h.pos.z-p.z)<.42&&h.pos.y>p.y+.15&&h.pos.y<p.y+1.65)tapHead(p)}}
   else if(PH.state==='run'&&g){if(k===player)runText();else chaseText();if(PH.camping&&(g===player||k===player)){showClock(CAMP_TIME-PH.camp,'camp');if(PH.camp>2)sub=g===player?'No camping! Move away from the chair':NAMES[g.i]+' is camping!'}}}
 
 // ---------- coins and shop (saved on this device) ----------
@@ -944,7 +954,7 @@ function nextRound(){const w=PH.won,k=PH.picker,g=PH.goose,lost=w===k?g:k;
   let next=w;if(w===k){const o=left.filter(p=>p!==w&&p.seat>=0);next=o[Math.floor(Math.random()*o.length)]}   // tapper stole the chair and keeps it, so someone else taps
   startPick(next);dropEmpty()}
 function nearest(max){let b=null,bd=max;for(const p of all)if(p.seat>=0&&p!==PH.picker){const d=Math.hypot(p.x-player.x,p.z-player.z);if(d<bd){bd=d;b=p}}return b}
-function jump(){if(stuck()||!playing||!player.ground)return;player.vy=(vr?4.2:5.6)*(high(player)>1?1.75:1);player.ground=false;player.y+=.06;play('whoosh',{vol:.4});if(high(player)>1)shock(player,0x8dff6a)}
+function jump(){if(stuck()||!playing||!(player.ground||(vr&&wasPlanted)))return;player.vy=(vr?3.6:5.6)*(high(player)>1?1.75:1);player.ground=false;player.y+=.06;loco.free=clock+.15;play('whoosh',{vol:.4});if(high(player)>1)shock(player,0x8dff6a)}
 function pickButton(){if(!(PH.state==='pick'&&PH.picker===player)){jump();return}{const p=nearest(2.2);if(p)choose(p);else sub='Get closer to someone first!'}}
 function choose(p){if(net.role==='client')act('p',p);else gorilla(p)}
 function tapHead(p){if((PH.cool[p.i]||0)>clock)return;PH.cool[p.i]=clock+.8;if(net.role==='client')act('t',p);else monkey(p)}
@@ -965,7 +975,7 @@ function step(dt){if(net.role==='client'){clientStep(dt);return}
       message=player.out?'You\'re out! Watch the game':'Stay in your chair...';sub=player.out?NAMES[k.i]+' is choosing':NAMES[k.i]+' is choosing. It could be YOU!'}
     else if(k!==player)watchText();
     else{PH.target=nearest(1.9);message='You\'re the tapper! Tap some heads';sub=PH.target?'Press '+(vr?'A':isTouch?'GORILLA!':'SPACE')+' to pick '+NAMES[PH.target.i]:'Go up behind a chair';
-      if(vr)for(const h of xrHands)if(h.ok)for(const p of all)if(p.seat>=0&&Math.hypot(h.pos.x-p.x,h.pos.z-p.z)<.42&&h.pos.y>p.y+.45&&h.pos.y<p.y+1.65)tapHead(p);
+      if(vr)for(const h of xrHands)if(h.ok)for(const p of all)if(p.seat>=0&&Math.hypot(h.pos.x-p.x,h.pos.z-p.z)<.42&&h.pos.y>p.y+.15&&h.pos.y<p.y+1.65)tapHead(p);
       }
     // only 30 seconds to choose, then the nearest one is picked for you
     if(PH.state==='pick'){showClock(PICK_TIME-PH.t,'pick');if(PH.t>=PICK_TIME){let b=null,bd=99;for(const p of all)if(p.seat>=0){const d=Math.hypot(p.x-k.x,p.z-k.z);if(d<bd){bd=d;b=p}}if(b)gorilla(b)}}
@@ -1053,8 +1063,8 @@ function vrFrame(dt,frame){const space=renderer.xr.getReferenceSpace(),view=fram
     const pose=frame.getPose(src.gripSpace,space),ray=frame.getPose(src.targetRaySpace,space),pad=src.gamepad;
     if(pose){const p=pose.transform.position,o=(ray||pose).transform.orientation,B=n=>!!pad?.buttons[n]?.pressed;input[i]={x:p.x,y:p.y,z:p.z,grip:B(0)||B(1),hang:B(1),q:new THREE.Quaternion(o.x,o.y,o.z,o.w)}}
     if(pad){pads2[i]=pad;if(i===1){a=!!pad.buttons[4]?.pressed;b=!!pad.buttons[5]?.pressed;sx=pad.axes[2]||0}else{y=!!pad.buttons[5]?.pressed;x=!!pad.buttons[4]?.pressed}}}
-  if(Math.abs(sx)>.7&&turnReady){yaw-=Math.sign(sx)*Math.PI/6;turnReady=false;xrHands.forEach(h=>{h.anchor=null;h.rel=null})}if(Math.abs(sx)<.3)turnReady=true;
-  if(a&&!aWas)pickButton();aWas=a;if(b&&!bWas)calT=.3;bWas=b;if(y&&!yWas)musicOn=!musicOn;yWas=y;if(x&&!xWas&&PH.state!=='lobby')toLobby();xWas=x;
+  if(Math.abs(sx)>.7&&turnReady){yaw-=Math.sign(sx)*Math.PI/6;turnReady=false}if(Math.abs(sx)<.3)turnReady=true;
+  if(a&&!aWas)pickButton();aWas=a;if(b&&!bWas)lift=null;bWas=b;if(y&&!yWas)musicOn=!musicOn;yWas=y;if(x&&!xWas&&PH.state!=='lobby')toLobby();xWas=x;
   if(playing)step(dt);vrMove(dt,view.transform.position,input);lobbyHands();panel.visible=PH.state!=='lobby'&&PH.state!=='vote';
   const o=view.transform.orientation,hq=new THREE.Quaternion(o.x,o.y,o.z,o.w),f=new THREE.Vector3(0,0,-1).applyQuaternion(hq),u=UP.clone().applyQuaternion(hq);f.addScaledVector(u,-f.y);
   poseBody(dt,new THREE.Vector3(player.x,player.y+lift+view.transform.position.y,player.z),yaw+Math.atan2(-f.x,-f.z));
