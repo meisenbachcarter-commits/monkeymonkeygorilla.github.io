@@ -1,0 +1,2 @@
+All sounds are CC0 1.0 (public domain). Thank you to Kenney (kenney.nl), OpenGameArt authors and Freesound authors,
+collected in the "game-sound-effects" library. Clips were trimmed for this game.
